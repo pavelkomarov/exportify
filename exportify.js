@@ -93,6 +93,12 @@ class PlaylistTable extends React.Component {
 						spotify: e.album.artists[0].external_urls.spotify,
 					},
 				};
+				// make record labels compatible
+				e.album.record_labels = {};
+				e.album.record_labels[e.album.id] = e.album.label;
+				// transfer tracks into a songs array, which is expected for playlists
+				e.album.songs = e.album.tracks.items.map((a) => {return {id: a.id, added_at: e.album.release_date}});
+
 				return e.album;
 			}));
 		} else { // Default exportify behaviour (build home menu)
@@ -275,17 +281,20 @@ let PlaylistExporter = {
 		let data_promise = Promise.all(requests).then(responses => { // Gather all the data from the responses in a table.
 			return responses.map(response => { // apply to all responses
 				return response.items.map(song => { // apply to all songs in each response
+					// If song belongs to an album, it won't be wrapped in an object with a track property, so create a variable that can be both.
+					let track = (song.track) ? song.track : song;
 					// Safety check! If there are artists/album listed and they have non-null identifier, add them to the sets
-					song.track?.artists?.forEach(a => { if (a && a.id) { artist_ids.add(a.id) } })
-					if (song.track?.album && song.track.album.id) { album_ids.add(song.track.album.id) }
+					track.artists?.forEach(a => { if (a && a.id) { artist_ids.add(a.id) } })
+					if (track.album && track.album.id) { album_ids.add(track.album.id) }
+					if (playlist.album_type) { album_ids.add(playlist.id) }
 					// Commas in various fields can throw off csv, so surround with quotes. Quotes are escaped by doubling "".
 					// For robustness to missing data, null-checking question marks abound. Artists are separated with
 					// semicolons so commas can be preserved in their names without confusion.
-					return ['"'+song.track?.artists?.map(artist => { return artist?.id }).join(',')+'"', song.track?.album?.id, song.track?.uri,
-						song.track?.external_ids?.isrc, '"'+song.track?.name?.replace(/"/g,'""')+'"', '"'+song.track?.album?.name?.replace(/"/g,'""')+'"',
-						'"'+song.track?.artists?.map(artist => { return artist?.name?.replace(/"/g,'""').replace(/;/g,'') }).join(';')+'"',
-						song.track?.album?.release_date, song.track?.duration_ms, song.track?.popularity, song.track?.explicit,
-						song.added_by?.id ?? playlist.owner.id, song.added_at]
+					return ['"'+track?.artists?.map(artist => { return artist?.id }).join(',')+'"', track?.album?.id ?? playlist.id, track?.uri,
+						track?.external_ids?.isrc, '"'+track?.name?.replace(/"/g,'""')+'"', '"'+(track?.album?.name ?? playlist.name).replace(/"/g,'""')+'"',
+						'"'+track?.artists?.map(artist => { return artist?.name?.replace(/"/g,'""').replace(/;/g,'') }).join(';')+'"',
+						track?.album?.release_date ?? playlist.release_date, track?.duration_ms, track?.popularity ?? playlist.popularity, track?.explicit,
+						song.added_by?.id ?? playlist.owner.id, song.added_at ?? playlist.release_date]
 				})
 			})
 		})
