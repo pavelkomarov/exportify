@@ -202,6 +202,11 @@ let PlaylistExporter = {
 	// Take the access token string and playlist object, generate a csv from it, and when that data is resolved and
 	// returned, save to a file.
 	async export(playlist, row) {
+		// Don't export empty playlists
+		if (playlist.tracks.total == 0) {
+			window.alert("Playlist is empty.")
+			return;
+		}
 		document.getElementById("export"+row).innerHTML = '<i class="fa fa-circle-o-notch fa-spin"></i> Exporting' // spinner on button
 		try {
 			let csv = await this.csvData(playlist)
@@ -220,6 +225,8 @@ let PlaylistExporter = {
 		let zip = new JSZip()
 
 		for (let [i, playlist] of playlists.entries()) {
+			// Don't export empty playlists
+			if (playlist.tracks.total == 0) continue;
 			exportAll.innerHTML = '<i class="fa fa-circle-o-notch fa-spin"></i> Exporting ' + (i+1) + '/' + playlists.length // spinner and progress on button
 			try {
 				let csv = await this.csvData(playlist)
