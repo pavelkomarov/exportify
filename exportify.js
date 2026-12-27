@@ -119,10 +119,15 @@ class PlaylistTable extends React.Component {
 			const saved_menu_url = new URL(location.href);
 			saved_menu_url.searchParams.set("subMenu", "saved_albums");
 
-			let saved_albums = {name: "Saved Albums", id: "saved_albums", external_urls: {spotify: saved_menu_url.toString()},
+			// Make a "button" that redirects to the saved_menu_url
+			let saved_albums_button = {name: "Saved Albums (click to expand)", id: "saved_albums_button", external_urls: {spotify: saved_menu_url.toString()},
+				images:[{url: "saved_albums.png"}], owner: {id: "none", external_urls: {spotify: "#"}},
+				tracks: {total: 0}, songs: [], record_labels: []}
+
+			let saved_albums = {name: "Saved Albums", id: "saved_albums", external_urls: {spotify: "https://open.spotify.com/collection/albums"},
 				images:[{url: "saved_albums.png"}], owner: {id: user.id, external_urls: {spotify: user.external_urls.spotify}},
 				tracks: {total: songs.length}, songs: songs, record_labels: record_labels}
-			playlists.push(liked_songs, saved_albums)
+			playlists.push(liked_songs, saved_albums, saved_albums_button)
 
 			// Compose a list of all the user's playlists by querying the playlists endpoint. Their total number of playlists
 			// needs to be garnered from a response, so await the first response, then send a volley of requests to get the rest.
