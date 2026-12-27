@@ -68,39 +68,52 @@ class PlaylistTable extends React.Component {
 		let user = await utils.apiCall("https://api.spotify.com/v1/me")
 		let library = await utils.apiCall("https://api.spotify.com/v1/me/tracks?offset=0&limit=1")
 
-		// fake a playlist-like structure for the liked songs, so it plays well with the rest of the code
-		let liked_songs = {name: "Liked Songs", id: "liked_songs", external_urls: {spotify: "https://open.spotify.com/collection/tracks"},
-			images:[{url: "liked_songs.jpeg"}], owner: {id: user.id, external_urls: {spotify: user.external_urls.spotify}},
-			tracks: {total: library.total, href: "https://api.spotify.com/v1/me/tracks"}}
+		const inSavedAlbumMenu = params.get("subMenu") == "saved_albums";
 
-		// fake a playlist-like structure for saved albums, except we have to fetch all now to count tracks, and there is no href
-		let response = await utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=0")
-		let albums = [response.items]
-		for (let offset = 50; offset < response.total; offset += 50) {
-			albums.push(utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
-		}
-		albums = (await Promise.all(albums)).flat() // flatten list of lists into just a list
-		let songs = [], record_labels = {} // save record labels too, so csvData doesn't have to query albums again
-		for (let a of albums.filter(Boolean)) {
-			record_labels[a.album.id] = a.album.label
-			for (let tracks = a.album.tracks; tracks; tracks = tracks.next && await utils.apiCall(tracks.next)) { // if there is a tracks.next, follow it
-				songs.push(...tracks.items.map(track => ({id: track.id, added_at: a.added_at}))) // added_at is when the album was saved
+		const playlists = [];
+
+		if (params.get("subMenu") == "saved_albums") { // should only show saved albums (each playlist item should be a unique album)
+
+		} else {
+			// fake a playlist-like structure for the liked songs, so it plays well with the rest of the code
+			let liked_songs = {name: "Liked Songs", id: "liked_songs", external_urls: {spotify: "https://open.spotify.com/collection/tracks"},
+				images:[{url: "liked_songs.jpeg"}], owner: {id: user.id, external_urls: {spotify: user.external_urls.spotify}},
+				tracks: {total: library.total, href: "https://api.spotify.com/v1/me/tracks"}}
+
+			// fake a playlist-like structure for saved albums, except we have to fetch all now to count tracks, and there is no href
+			let response = await utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=0")
+			let albums = [response.items]
+			for (let offset = 50; offset < response.total; offset += 50) {
+				albums.push(utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
 			}
-		}
-		let saved_albums = {name: "Saved Albums", id: "saved_albums", external_urls: {spotify: "https://open.spotify.com/collection/albums"},
-			images:[{url: "saved_albums.png"}], owner: {id: user.id, external_urls: {spotify: user.external_urls.spotify}},
-			tracks: {total: songs.length}, songs: songs, record_labels: record_labels}
-		let playlists = [[liked_songs, saved_albums]] // double list so .flat() flattens everything right
+			albums = (await Promise.all(albums)).flat() // flatten list of lists into just a list
+			let songs = [], record_labels = {} // save record labels too, so csvData doesn't have to query albums again
+			for (let a of albums.filter(Boolean)) {
+				record_labels[a.album.id] = a.album.label
+				for (let tracks = a.album.tracks; tracks; tracks = tracks.next && await utils.apiCall(tracks.next)) { // if there is a tracks.next, follow it
+					songs.push(...tracks.items.map(track => ({id: track.id, added_at: a.added_at}))) // added_at is when the album was saved
+				}
+			}
 
-		// Compose a list of all the user's playlists by querying the playlists endpoint. Their total number of playlists
-		// needs to be garnered from a response, so await the first response, then send a volley of requests to get the rest.
-		// https://developer.spotify.com/documentation/web-api/reference/get-list-users-playlists
-		response = await utils.apiCall("https://api.spotify.com/v1/me/playlists?limit=50&offset=0")
-		playlists.push(response.items)
-		for (let offset = 50; offset < response.total; offset += 50) {
-			playlists.push(utils.apiCall("https://api.spotify.com/v1/me/playlists?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
+			// Redirect to the same page but with the subMenu set to "saved_albums"
+			const saved_menu_url = new URL(location.href);
+			saved_menu_url.searchParams.set("subMenu", "saved_albums");
+
+			let saved_albums = {name: "Saved Albums", id: "saved_albums", external_urls: {spotify: saved_menu_url.toString()},
+				images:[{url: "saved_albums.png"}], owner: {id: user.id, external_urls: {spotify: user.external_urls.spotify}},
+				tracks: {total: songs.length}, songs: songs, record_labels: record_labels}
+			playlists.push(liked_songs, saved_albums) // double list so .flat() flattens everything right
+
+			// Compose a list of all the user's playlists by querying the playlists endpoint. Their total number of playlists
+			// needs to be garnered from a response, so await the first response, then send a volley of requests to get the rest.
+			// https://developer.spotify.com/documentation/web-api/reference/get-list-users-playlists
+			response = await utils.apiCall("https://api.spotify.com/v1/me/playlists?limit=50&offset=0")
+			playlists.push(...response.items)
+			for (let offset = 50; offset < response.total; offset += 50) {
+				playlists.push(...utils.apiCall("https://api.spotify.com/v1/me/playlists?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
+			}
+			//playlists = (await Promise.all(playlists)).flat() // flatten list of lists into just a list
 		}
-		playlists = (await Promise.all(playlists)).flat() // flatten list of lists into just a list
 
 		//add info to this Component's state. Use setState() so render() gets called again.
 		this.setState({ playlists: playlists })
@@ -116,11 +129,11 @@ class PlaylistTable extends React.Component {
 		if (arrow.className.endsWith("fa-sort") || arrow.className.endsWith("fa-sort-asc")) { arrow.className = "fa fa-fw fa-sort-desc" } //if the icon is fa-sort or asc, change to desc
 		else if (arrow.className.endsWith("fa-sort-desc")) { arrow.className = "fa fa-fw fa-sort-asc" } //if descending, change to ascending
 		arrow.style.color = "#000000" // darken
-		
+
 		// rearrange table rows
 		function field(p) { // get the keyed column contents
 			if (column == "Name") { return p.name } else if (column == "Owner") { return p.owner.id } }
-		this.setState({ playlists: this.state.playlists.sort((a, b) => // make sure to use setState() so React reacts! Calling render() doesn't cut the mustard.	
+		this.setState({ playlists: this.state.playlists.sort((a, b) => // make sure to use setState() so React reacts! Calling render() doesn't cut the mustard.
 			arrow.className.endsWith("desc") ? // figure out whether we're ascending or descending
 				column == "Tracks" ? a.tracks.total - b.tracks.total : field(a).localeCompare(field(b)) : // for numeric column, just use the difference to get a + or - number
 				column == "Tracks" ? b.tracks.total - a.tracks.total : field(b).localeCompare(field(a))) }) // for string columns, use something fancier to handle capitals and such
@@ -320,7 +333,7 @@ let PlaylistExporter = {
 
 // runs when the page loads
 onload = async () => {
-	if (code) { // snagged from url by inline script at top of index.html
+	if (params.get('code')) { // snagged from url by inline script at top of index.html
 		let response = await fetch("https://accounts.spotify.com/api/token", { method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'},
 			body: new URLSearchParams({client_id: "d99b082b01d74d61a100c9a0e056380b", grant_type: 'authorization_code', code: code, redirect_uri: location.origin,
 				code_verifier: localStorage.getItem('code_verifier')}) }) // POST to get the access token, then fish it out of the response body
@@ -330,6 +343,6 @@ onload = async () => {
 	if (localStorage.getItem('access_token') && Date.now() - localStorage.getItem('access_token_timestamp') < 3600000) {
 		loginButton.style.display = 'none' // When logged in, make the login button invisible
 		logoutContainer.innerHTML = '<button id="logoutButton" class="btn btn-sm" onclick="utils.logout()">Log Out</button>' // Add a logout button by modifying the HTML
-		ReactDOM.render(React.createElement(PlaylistTable), playlistsContainer) // Create table and put it in the playlistsContainer	
+		ReactDOM.render(React.createElement(PlaylistTable), playlistsContainer) // Create table and put it in the playlistsContainer
 	}
 }
