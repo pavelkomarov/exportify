@@ -68,13 +68,17 @@ class PlaylistTable extends React.Component {
 		let user = await utils.apiCall("https://api.spotify.com/v1/me")
 		let library = await utils.apiCall("https://api.spotify.com/v1/me/tracks?offset=0&limit=1")
 
-		const inSavedAlbumMenu = params.get("subMenu") == "saved_albums";
-
 		const playlists = [];
 
 		if (params.get("subMenu") == "saved_albums") { // should only show saved albums (each playlist item should be a unique album)
+			const back_url = new URL(location.href);
+			back_url.searchParams.delete("subMenu");
+			let back_button_item = {name: "Back", id: "back", external_urls: {spotify: back_url.toString()},
+				images:[{url: "back_arrow.png"}], owner: {id: "none", external_urls: {spotify: "#"}},
+				tracks: {total: 0}, songs: [], record_labels: []};
 
-		} else {
+			playlists.push(back_button_item)
+		} else { // Default exportify behaviour (build home menu)
 			// fake a playlist-like structure for the liked songs, so it plays well with the rest of the code
 			let liked_songs = {name: "Liked Songs", id: "liked_songs", external_urls: {spotify: "https://open.spotify.com/collection/tracks"},
 				images:[{url: "liked_songs.jpeg"}], owner: {id: user.id, external_urls: {spotify: user.external_urls.spotify}},
@@ -102,7 +106,7 @@ class PlaylistTable extends React.Component {
 			let saved_albums = {name: "Saved Albums", id: "saved_albums", external_urls: {spotify: saved_menu_url.toString()},
 				images:[{url: "saved_albums.png"}], owner: {id: user.id, external_urls: {spotify: user.external_urls.spotify}},
 				tracks: {total: songs.length}, songs: songs, record_labels: record_labels}
-			playlists.push(liked_songs, saved_albums) // double list so .flat() flattens everything right
+			playlists.push(liked_songs, saved_albums)
 
 			// Compose a list of all the user's playlists by querying the playlists endpoint. Their total number of playlists
 			// needs to be garnered from a response, so await the first response, then send a volley of requests to get the rest.
@@ -112,7 +116,6 @@ class PlaylistTable extends React.Component {
 			for (let offset = 50; offset < response.total; offset += 50) {
 				playlists.push(...utils.apiCall("https://api.spotify.com/v1/me/playlists?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
 			}
-			//playlists = (await Promise.all(playlists)).flat() // flatten list of lists into just a list
 		}
 
 		//add info to this Component's state. Use setState() so render() gets called again.
