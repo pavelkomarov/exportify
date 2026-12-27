@@ -78,6 +78,23 @@ class PlaylistTable extends React.Component {
 				tracks: {total: 0}, songs: [], record_labels: []};
 
 			playlists.push(back_button_item)
+
+			let response = await utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=0")
+			let albums = [...response.items]
+			for (let offset = 50; offset < response.total; offset += 50) {
+				albums.push(...utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
+			}
+
+			playlists.push(...albums.map((e)=>{
+				// multiple owners possible on playlists, so just choose the first one for the URL, but join them for the id
+				e.album.owner = { // mimic playlist structure
+					id: e.album.artists.map((a)=>(a.type == "artist")?a.name:null).filter(e => e).join(", "),
+					external_urls: {
+						spotify: e.album.artists[0].external_urls.spotify,
+					},
+				};
+				return e.album;
+			}));
 		} else { // Default exportify behaviour (build home menu)
 			// fake a playlist-like structure for the liked songs, so it plays well with the rest of the code
 			let liked_songs = {name: "Liked Songs", id: "liked_songs", external_urls: {spotify: "https://open.spotify.com/collection/tracks"},
@@ -86,11 +103,10 @@ class PlaylistTable extends React.Component {
 
 			// fake a playlist-like structure for saved albums, except we have to fetch all now to count tracks, and there is no href
 			let response = await utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=0")
-			let albums = [response.items]
+			let albums = [...response.items]
 			for (let offset = 50; offset < response.total; offset += 50) {
-				albums.push(utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
+				albums.push(...utils.apiCall("https://api.spotify.com/v1/me/albums?limit=50&offset=" + offset, 2*offset-100).then(response => response.items))
 			}
-			albums = (await Promise.all(albums)).flat() // flatten list of lists into just a list
 			let songs = [], record_labels = {} // save record labels too, so csvData doesn't have to query albums again
 			for (let a of albums.filter(Boolean)) {
 				record_labels[a.album.id] = a.album.label
